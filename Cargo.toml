@@ -1,0 +1,3 @@
+[workspace]
+resolver = "3"
+members = ["anucha", "kriya", "prajna", "smriti", "tantra", "lib/redis_pubsub"]

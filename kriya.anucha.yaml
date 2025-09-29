@@ -1,0 +1,248 @@
+service_id: "kriya-sidecar"
+
+dhara:
+  brokers: "0.0.0.0:9092"
+  input_topics: ["general", "kriya"]
+
+pubsub:
+  prefix: "kriya"
+  events:
+    # Redis -> Kafka: Subscribe from Redis, publish to Kafka
+    - event_type: "redis_to_kafka"
+      subscribe_channel: "tool:smriti:vector:query:request"
+      publish_channel: "tool:smriti:vector:query:response"
+      kafka_topic: "smriti"
+      kafka_event: "ToolVectorQuery"
+
+    # Kafka -> Redis: Subscribe from Kafka, publish to Redis
+    - event_type: "kafka_to_redis"
+      subscribe_channel: ""
+      publish_channel: "tool:smriti:vector:query:response"
+      kafka_topic: "kriya"
+      kafka_event: "QueryVectorSuccess"
+
+    # Redis -> Kafka: Subscribe from Redis, publish to Kafka
+    - event_type: "redis_to_kafka"
+      subscribe_channel: "tool:smriti:hybrid:search:request"
+      publish_channel: "tool:smriti:hybrid:search:response"
+      kafka_topic: "smriti"
+      kafka_event: "QueryVectorHybridRedis"
+
+    # Kafka -> Redis: Subscribe from Kafka, publish to Redis
+    - event_type: "kafka_to_redis"
+      subscribe_channel: ""
+      publish_channel: "tool:smriti:hybrid:search:response"
+      kafka_topic: "kriya"
+      kafka_event:
+        "QueryVectorHybridSuccess"
+
+        # Redis -> Kafka: Subscribe from Redis, publish to Kafka
+    - event_type: "redis_to_kafka"
+      subscribe_channel: "tool:smriti:vector:free_search:request"
+      publish_channel: "tool:smriti:vector:free_search:response"
+      kafka_topic: "smriti"
+      kafka_event: "QueryVectorFreeSearchRedis"
+
+    # Kafka -> Redis: Subscribe from Kafka, publish to Redis
+    - event_type: "kafka_to_redis"
+      subscribe_channel: ""
+      publish_channel: "tool:smriti:vector:free_search:response"
+      kafka_topic: "kriya"
+      kafka_event: "QueryVectorFreeSearchSuccess"
+
+    # Redis -> Kafka: Subscribe from Redis, publish to Kafka
+    - event_type: "redis_to_kafka"
+      subscribe_channel: "tool:prajna:generate:embedding:request"
+      publish_channel: "tool:prajna:generate:embedding:response"
+      kafka_topic: "prajna"
+      kafka_event: "ToolGenerateEmbedding"
+
+    # Kafka -> Redis: Subscribe from Kafka, publish to Redis
+    - event_type: "kafka_to_redis"
+      subscribe_channel: ""
+      publish_channel: "tool:prajna:generate:embedding:response"
+      kafka_topic: "kriya"
+      kafka_event: "ToolGenerateEmbeddingSuccess"
+
+      # Redis -> Kafka: Subscribe from Redis, publish to Kafka
+    - event_type: "redis_to_kafka"
+      subscribe_channel: "tool:smriti:records:query:request"
+      publish_channel: "tool:smriti:records:query:response"
+      kafka_topic: "smriti"
+      kafka_event: "QueryHitlRecords"
+
+    # Kafka -> Redis: Subscribe from Kafka, publish to Redis
+    - event_type: "kafka_to_redis"
+      subscribe_channel: ""
+      publish_channel: "tool:smriti:records:query:response"
+      kafka_topic: "kriya"
+      kafka_event: "QueryDbHitlSuccess"
+
+routes:
+  - match_event: "InitiateCreateAgent" # assuming your events use this type
+    description: "Create Agent call initiated and validating the request object before creating a Db record"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/validate-create-agent"
+      method: "POST"
+      timeout_ms: 400000
+    success_event: "CreateAgentRecord"
+    error_event: "InvalidAgentRequest"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "InitiateCreateTool" # assuming your events use this type
+    description: "Validate the tool request and send it to smriti to save"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/validate-create-tool"
+      method: "POST"
+      timeout_ms: 400000
+    success_event: "SaveToolRecord"
+    error_event: "CreateToolFailed"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "GetAgentCard"
+    description: "get the agent card from the DB"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/get-agent-card/{agent_slug}"
+      method: "POST"
+      timeout_ms: 400000
+    success_event: "QueryAgentCardData"
+    error_event: "QueryAgentCardFailed"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryAgentCardSuccess"
+    description: "Structure the agent card"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/structure-agent-card"
+      method: "POST"
+      timeout_ms: 400000
+    success_event: "StructuredAgentCard"
+    error_event: "FailedStructureAgentCard"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "AgentTasks" # assuming your events use this type
+    description: "Post Agent data stored on DB"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/execute-steps"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ComposeStructuredAgentAnswer"
+    error_event: "StepExecutionFailed"
+    response_topics: ["prajna"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ExecuteSkill" # assuming your events use this type
+    description: "Post Agent data stored on DB"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/execute-skill"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ComposeAgentAnswer"
+    error_event: "StepExecutionFailed"
+    response_topics: ["prajna"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ChatWithMCP" # assuming your events use this type
+    description: "Compose the user response for agent implementation"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/mcp-client"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ChatWithMCPSuccess"
+    error_event: "ChatWithMCPFailed"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "createHitl" # assuming your events use this type
+    description: "Validate the HITL configuration request"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/validate-create-hitl"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "CreateHitlSuccess"
+    error_event: "CreateHitlFailed"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "getStatusValue" # assuming your events use this type
+    description: "get Status Value"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/get-status-value"
+      method: "GET"
+      timeout_ms: 40000
+    success_event: "getStatusValueSuccess"
+    error_event: "getStatusValueFailed"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "getMarketplaceAgent" # assuming your events use this type
+    description: "get Status Value"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/get-marketplace-agent/{user_id}"
+      method: "GET"
+      timeout_ms: 40000
+    success_event: "getMarketplaceAgentSuccess"
+    error_event: "getMarketplaceAgentFailed"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryDbAgentSuccess" # assuming your events use this type
+    description: "get Status Value"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/compose-market-place-agents"
+      method: "GET"
+      timeout_ms: 40000
+    success_event: "composeMarketPlaceAgentSuccess"
+    error_event: "composeMarketPlaceAgentError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "createAgentAccessRequest" # assuming your events use this type
+    description: "Create Agent Access Request"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/create-agent-access-request"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "createAgentAccessRequestSuccess"
+    error_event: "createAgentAccessRequestError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "getAgentDetails" # assuming your events use this type
+    description: "Get Agent Details"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/get-agent-details/{agent}/{user_id}"
+      method: "GET"
+      timeout_ms: 40000
+    success_event: "getAgentDetailSuccess"
+    error_event: "getAgentDetailError"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "GetDbAgentDetailsSuccess" # assuming your events use this type
+    description: "compose agent details"
+    http:
+      target: "http://127.0.0.1:9319"
+      route: "/compose-agent-details"
+      method: "GET"
+      timeout_ms: 40000
+    success_event: "composeAgentDetailSuccess"
+    error_event: "composeAgentDetailError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]

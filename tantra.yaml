@@ -1,0 +1,234 @@
+# res-ai/tantra.yaml
+
+# Tantra API Gateway Configuration
+
+# The port on which Tantra will listen for HTTP requests
+server:
+  port: 3000
+
+# Kafka configuration (example, adjust as needed)
+kafka:
+  brokers: "0.0.0.0:9092"
+  # Optionally, you can add more Kafka settings here
+
+# Rate limiting configuration
+ratelimit:
+  enabled: false
+  per_second: 100
+  burst_size: 5
+  # Rate limiting for unauthorized users (failed API key/HMAC)
+  unauthorized:
+    enabled: true
+    requests: 5
+    window_minutes: 5
+
+routes:
+  # GET example (fetch resource)
+  - path: /
+    method: GET
+    event_name: HealthCheck
+    kafka_topic: general
+    description: "Check the health of the system"
+    authentication: false
+
+  - path: /ask-llm
+    method: POST
+    event_name: AskLLM
+    kafka_topic: prajna
+    description: "Ask a question to LLM with context directly"
+    authentication: true
+
+  - path: /create-vec-col
+    method: POST
+    event_name: CreateVectorCollection
+    kafka_topic: smriti
+    description: "Create a vec db collection"
+    authentication: true
+
+  - path: /create-vec-record
+    method: POST
+    event_name: CreateVectorRecord
+    kafka_topic: smriti
+    description: "Create a vec record in a specific collection"
+    authentication: true
+
+  - path: /create-collection
+    method: POST
+    event_name: CreateDbCollection
+    kafka_topic: smriti
+    description: "Create a DB collection"
+    authentication: true
+
+  - path: /create-record
+    method: POST
+    event_name: CreateDbRecord
+    kafka_topic: smriti
+    description: "Create a DB record in a specific collection"
+    authentication: true
+
+  - path: /delete-record
+    method: POST
+    event_name: DeleteDbRecord
+    kafka_topic: smriti
+    description: "Delete record from the database collection"
+    authentication: true
+
+  - path: /update-record
+    method: POST
+    event_name: UpdateDbRecord
+    kafka_topic: smriti
+    description: "Update record from the database collection"
+    authentication: true
+
+  - path: /get-record
+    method: POST
+    event_name: GetDbRecord
+    kafka_topic: smriti
+    description: "Get a DB record from a specific collection"
+    authentication: true
+
+  - path: /query-records
+    method: POST
+    event_name: QueryDbRecords
+    kafka_topic: smriti
+    description: "Get a DB record from a specific collection"
+    authentication: true
+
+  - path: /query-vector-hybrid
+    method: POST
+    event_name: QueryVectorHybrid
+    kafka_topic: smriti
+    description: "Get vector DB records using hybrid search (vector + metadata)"
+    authentication: true
+
+  - path: /query-vector-free-search
+    method: POST
+    event_name: QueryVectorFreeSearch
+    kafka_topic: smriti
+    description: "Get vector DB records using free search (metadata only)"
+    authentication: true
+
+  - path: /agent/create
+    method: POST
+    event_name: InitiateCreateAgent
+    kafka_topic: kriya
+    description: "Create agent card"
+    authentication: true
+
+  - path: /tool/create
+    method: POST
+    event_name: InitiateCreateTool
+    kafka_topic: kriya
+    description: "Create tool for agents"
+    authentication: true
+
+  - path: /chat/{chat_id}/session/{session_id}/ask
+    method: POST
+    event_name: UserInitiatedChatQuestion
+    kafka_topic: prajna
+    description: "When user put a question in the chat window, could be both follow up or new"
+    authentication: true
+
+  - path: /chat/{chat_id}/session/{session_id}/general-chat
+    method: POST
+    event_name: UserInitiatedGeneralChat
+    kafka_topic: prajna
+    description: "When user put a general chat in the chat window, could be both follow up or new"
+    authentication: true
+
+  - path: /agent/{agent_slug}/agent.json
+    method: GET
+    event_name: GetAgentCard
+    kafka_topic: kriya
+    description: "Get agent card"
+    authentication: false
+
+  - path: /compose-structured-agent-response
+    method: POST
+    event_name: ComposeStructuredAgentAnswer
+    kafka_topic: prajna
+    description: "Compose structured answer fot agent responses"
+    authentication: true
+
+  - path: /voice-text
+    method: POST
+    event_name: LLMVoiceToText
+    kafka_topic: prajna
+    description: "Convert voice input to text using LLM"
+    authentication: true
+
+  - path: /compose-answer-from-agent-response
+    method: POST
+    event_name: ComposeAgentAnswer
+    kafka_topic: prajna
+    description: "Compose answer fot agent responses"
+    authentication: true
+
+  - path: /query-vector
+    method: POST
+    event_name: GetVectorQuery
+    kafka_topic: smriti
+    description: "To search in vector db records"
+    authentication: true
+
+  - path: /mcp-chat
+    method: POST
+    event_name: ChatWithMCP
+    kafka_topic: kriya
+    description: "To search in vector db records"
+    authentication: true
+
+  - path: /extract-content
+    method: POST
+    event_name: ExtractContentFromFile
+    kafka_topic: prajna
+    description: "Extract content from file"
+    authentication: true
+
+  - path: /generate-embedding
+    method: POST
+    event_name: GenerateEmbedding
+    kafka_topic: prajna
+    description: "Generate embedding for a specific text"
+    authentication: true
+
+  - path: /create-hitl
+    method: POST
+    event_name: createHitl
+    kafka_topic: kriya
+    description: "Create HITL configuration"
+    authentication: true
+
+  - path: /get-status-value
+    method: GET
+    event_name: getStatusValue
+    kafka_topic: kriya
+    description: "Get Status Value"
+    authentication: true
+
+  - path: /get-marketplace-agents/{user_id}
+    method: GET
+    event_name: getMarketplaceAgent
+    kafka_topic: kriya
+    description: "Get Status Value"
+    authentication: true
+
+  - path: /create-agent-access-request
+    method: POST
+    event_name: createAgentAccessRequest
+    kafka_topic: kriya
+    description: "Create Agent Access Request"
+    authentication: true
+
+  - path: /get-agent-details/{agent}/{user_id}
+    method: GET
+    event_name: getAgentDetails
+    kafka_topic: kriya
+    description: "Get agent details"
+    authentication: true
+# Standards:
+# - Use descriptive event names and keep them consistent.
+# - Use HTTP methods according to REST conventions.
+# - Use path/query params for resource identification and filtering.
+# - Optionally specify request/response schemas for validation and documentation.
+# - Add authentication, rate limiting, or CORS as needed per route.

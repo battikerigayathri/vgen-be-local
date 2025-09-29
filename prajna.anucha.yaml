@@ -1,0 +1,162 @@
+service_id: "prajna-sidecar"
+
+dhara:
+  brokers: "0.0.0.0:9092"
+  input_topics: ["general", "prajna"]
+
+routes:
+  - match_event: "HealthCheck" # assuming your events use this type
+    description: "This is an health check on Prajna Server"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/"
+      method: "GET"
+      timeout_ms: 30000
+    success_event: "HealthCheckSuccess"
+    error_event: "HealthCheckError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "AskLLM" # assuming your events use this type
+    description: "This ask question directly to OpenAI LLM"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/llm"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "LLMResponse"
+    error_event: "LLMError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "UserInitiatedChatQuestion" # assuming your events use this type
+    description: "Validate body and reuest format"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/validate-chat-request/chat/{chat_id}/session/{session_id}"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ChatRequestValidationSuccess"
+    error_event: "ChatRequestValidationError"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "UserInitiatedGeneralChat" # assuming your events use this type
+    description: "Validate body and reuest format"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/validate-general-chat-request/chat/{chat_id}/session/{session_id}"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ChatRequestValidationSuccess"
+    error_event: "ChatRequestValidationError"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ChatAndSessionDetailsExtracted" # assuming your events use this type
+    description: "Orchestrator to compose steps for the agent calling"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/compose-steps"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "StepsComposedSuccess"
+    error_event: "StepsComposedFailed"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "LLMVoiceToText" # assuming your events use this type
+    description: "Convert voice input to text using LLM"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/voice-text"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "TranscribedText"
+    error_event: "TranscriptionError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "GuardRails" 
+    description: "Check the question from user"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/guard-rails"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ChatAndSessionDetailsExtracted"
+    error_event: "SecurityCheckFailed"
+    response_topics: ["prajna"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "StepExecutionSuccess"
+    description: "Compose the user response"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/compose-steps"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "UserQuestionResolvedSuccess"
+    error_event: "FailedUserQuery"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ComposeAgentAnswer" # assuming your events use this type
+    description: "Compose the user response for agent implementation"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/compose-answer-from-agent-response"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "StepsComposedSuccess"
+    error_event: "FailedUserQuery"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ComposeStructuredAgentAnswer" # assuming your events use this type
+    description: "Compose the user response for agent implementation"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/ask-llm-structured"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ExecuteSkill"
+    error_event: "FailedUserQuery"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ExtractContentFromFile" # assuming your events use this type
+    description: "Extract content from file"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/extract-content"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "ExtractContentSuccess"
+    error_event: "ExtractContentError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "GenerateEmbedding" # assuming your events use this type
+    description: "Generate embedding for a specific text"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/generate-embedding"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "CreateVectorBulkInsert"
+    error_event: "GetEmbeddingError"
+    response_topics: ["smriti"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ToolGenerateEmbedding" # assuming your events use this type
+    description: "Generate embedding for a specific text using tool in kriya"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/generate-embedding"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "ToolGenerateEmbeddingSuccess"
+    error_event: "ToolGenerateEmbeddingError"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["kriya"]

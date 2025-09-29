@@ -1,0 +1,156 @@
+name: Deploying Res-AI BE to AWS ECS
+run-name: Deploy to ${{ inputs.env-name }} from ${{ inputs.branch }} branch
+ 
+on:
+  workflow_dispatch:
+    inputs:
+      env-name:
+        description: environment name to deploy to.
+        required: true
+        type: environment
+        default: 'rmd-app-coe-gen-ai-dev'
+      branch:
+        description: 'Select Branch to deploy'
+        required: true
+        default: 'main'
+      service:
+        description: service to deploy.
+        required: true
+        default: 'tantra'
+        type: choice
+        options:
+        - tantra
+        - kriya
+        - prajna
+        - smriti
+        - devcontainer
+
+
+permissions:
+  id-token: write
+  contents: read
+  checks: write
+  pull-requests: write
+  packages: write
+  issues: write
+
+
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.inputs.env-name }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.env-name }}
+
+ 
+    permissions:
+      id-token: write
+      contents: read
+
+    outputs:
+     sha_short: ${{ steps.vars.outputs.sha_short }}
+
+    steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set outputs
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Set OIDC Role ARN based on branch
+        id: set-oidc-role
+        run: |
+          case "${{ github.ref_name }}" in
+            devops)
+              echo "OIDC_ROLE_ARN=${{ secrets.DEV_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            qa)
+              echo "OIDC_ROLE_ARN=${{ secrets.QA_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            uat)
+              echo "OIDC_ROLE_ARN=${{ secrets.UAT_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            prod)
+              echo "OIDC_ROLE_ARN=${{ secrets.PROD_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            *)
+              echo "Branch not recognized. Exiting."
+              exit 1
+              ;;
+          esac
+
+    
+      # Assume AWS Role using OIDC
+      - name: Assume AWS Role using OIDC
+        id: assume-role
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          role-to-assume: ${{ env.OIDC_ROLE_ARN }}
+          aws-region: us-west-2
+          role-session-name: GitHubActions
+
+      # Set env's for code    
+      - name: Set environment variables for deployment
+        run: |
+          if [[ "${{github.ref_name}}" == "devops" ]]; then
+            cp .env.template .env.${{ vars.DEV_ENV }}
+            echo "OIDC_ROLE_ARN=${{ secrets.DEV_OIDC_ROLE_ARN}}" >> $GITHUB_ENV
+
+            sed -i "s|OPENAIAPIKEY|${{ secrets.OPENAI_API_KEY }}|g" .env.${{ vars.DEV_ENV }}
+            sed -i "s|MONGOURL|${{ vars.MONGO_URL }}|g" .env.${{ vars.DEV_ENV }}
+            sed -i "s|KAFKABROKER|${{ vars.KAFKA_BROKER }}|g" .env.${{ vars.DEV_ENV }}
+            sed -i "s|REDISURL|${{ vars.REDIS_URL }}|g" .env.${{ vars.DEV_ENV }}
+            sed -i "s|ELASTICURL|${{ vars.ELASTIC_URL }}|g" .env.${{ vars.DEV_ENV }}
+            sed -i "s|GUARDRAILSSERVER|${{ vars.GUARDRAILS_SERVER }}|g" .env.${{ vars.DEV_ENV }}
+
+            mv .env.${{ vars.DEV_ENV }} .env
+            mv taskdef/taskdef_${{inputs.service}}_${{ vars.DEV_ENV }}.json taskdef.json
+            mv appspec/appspec_${{inputs.service}}_${{ vars.DEV_ENV }}.yaml appspec.yaml
+
+            # echo "ECS_SERVICE=" >> $GITHUB_ENV
+            # echo "ECS_CLUSTER=" >> $GITHUB_ENV
+            # echo "CODE_DEPLOY_APPLICATION=" >> $GITHUB_ENV
+            # echo "CODE_DEPLOY_GROUP=" >> $GITHUB_ENV
+
+          fi
+
+      
+      # Log in to JFrog Artifactory
+      - name: Log in to JFrog Artifactory
+        run: docker login -u ${{  secrets.ARTIFACTORY_USER }} -p ${{ secrets.ARTIFACTORY_TOKEN }} https://resmed.jfrog.io
+
+      # Set environment-specific Docker image name based on branch
+      - name: Docker Build
+        run: |
+          # Build the image
+          docker build --no-cache -f ./${{ inputs.service }}/Dockerfile -t resmedai-core-framework:${{ inputs.service }}-${{ inputs.env-name }}-${{ steps.vars.outputs.sha_short }} ./${{ inputs.service }}
+        
+          # Add an extra tag that includes the service
+          docker tag resmedai-core-framework:${{ inputs.service }}-${{ inputs.env-name }}-${{ steps.vars.outputs.sha_short }} resmed.jfrog.io/docker/resmedai-core-framework:${{ inputs.service }}-${{ inputs.env-name }}-${{ steps.vars.outputs.sha_short }}
+
+      # Push the Docker image to JFrog Artifactory
+      - name: Publish Docker Image to Artifactory
+        run:  docker push resmed.jfrog.io/docker/resmedai-core-framework:${{ github.event.inputs.service }}-${{ inputs.env-name }}-${{ steps.vars.outputs.sha_short }}
+
+      # # Register ECS task definition
+      # - name: Register ECS task definition
+      #   run: |
+      #     aws ecs register-task-definition --cli-input-json file://taskdef.json
+
+      # # Deploy to Amazon ECS     
+      # - name: Deploy to Amazon ECS
+      #   uses: aws-actions/amazon-ecs-deploy-task-definition@v2.2.0
+      #   with:
+      #     task-definition: taskdef.json
+      #     service: ${{ env.ECS_SERVICE }}
+      #     cluster: ${{ env.ECS_CLUSTER }}
+      #     codedeploy-application: ${{ env.CODE_DEPLOY_APPLICATION }}
+      #     codedeploy-deployment-group: ${{ env.CODE_DEPLOY_GROUP }}
+      #   env:
+      #     AWS_DEFAULT_REGION: us-west-2
+          

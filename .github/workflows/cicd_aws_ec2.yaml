@@ -1,0 +1,177 @@
+name: Deploy AI Docker-Compose to EC2
+run-name: Deploy to ${{ inputs.env-name }} from ${{ inputs.branch }} branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      env-name:
+        description: environment name to deploy to.
+        required: true
+        type: environment
+      branch:
+        description: 'Select Branch to deploy'
+        required: true
+        default: 'main'
+
+permissions:
+  id-token: write
+  contents: read
+  checks: write
+  pull-requests: write
+  packages: write
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.inputs.env-name }}
+  cancel-in-progress: true
+
+jobs:
+  build-code-for-devx:
+    environment:
+      name: ${{ inputs.env-name }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write
+
+    steps:
+      # 1. Checkout your code (so you can pull your Compose files)
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set OIDC Role ARN based on branch
+        id: set-oidc-role
+        run: |
+          case "${{ github.ref_name }}" in
+            dev)
+              echo "OIDC_ROLE_ARN=${{ secrets.DEV_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            sit)
+              echo "OIDC_ROLE_ARN=${{ secrets.DEV_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            uat)
+              echo "OIDC_ROLE_ARN=${{ secrets.DEV_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            prod)
+              echo "OIDC_ROLE_ARN=${{ secrets.PROD_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+            *)
+              echo "OIDC_ROLE_ARN=${{ secrets.DEV_OIDC_ROLE_ARN }}" >> $GITHUB_ENV
+              ;;
+          esac
+
+      # 2. Configure AWS credentials via OIDC (no AWS secrets!)
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.OIDC_ROLE_ARN }}
+          aws-region: us-west-2
+
+      - name: Set EC2 Instance ID and Environment Variables
+        id: set_deployment_vars
+        run: |
+          # Initialize instance_id variable
+          INSTANCE_ID=""
+          # Use a case statement to assign the correct secret based on env-name
+          case "${{ inputs.branch }}" in
+            "dev")
+              INSTANCE_ID="${{ secrets.DEV_EC2_INSTANCE_ID }}"
+              OPENAI_API_KEY="${{ secrets.DEV_OPENAI_API_KEY }}"
+              MONGO_URL="${{ vars.DEV_MONGO_URL }}"
+              KAFKA_BROKER="${{ vars.DEV_KAFKA_BROKER }}"
+              REDIS_URL="${{ vars.DEV_REDIS_URL }}"
+              ELASTIC_URL="${{ vars.DEV_ELASTIC_URL }}"
+              GUARDRAILS_SERVER="${{ vars.DEV_GUARDRAILS_SERVER }}"
+              ROC_BACKEND_URL="${{ vars.DEV_ROC_BACKEND_URL }}"
+              ROC_AUTH_KEY="${{ secrets.DEV_ROC_AUTH_KEY}}"
+              echo "S3_BACKUP_BUCKET_NAME=${{ vars.S3_BACKUP_BUCKET_NAME }}" >> $GITHUB_OUTPUT
+              ;;
+            "sit")
+              INSTANCE_ID="${{ secrets.SIT_EC2_INSTANCE_ID }}"
+              OPENAI_API_KEY="${{ secrets.SIT_OPENAI_API_KEY }}"
+              MONGO_URL="${{ vars.SIT_MONGO_URL }}"
+              KAFKA_BROKER="${{ vars.SIT_KAFKA_BROKER }}"
+              REDIS_URL="${{ vars.SIT_REDIS_URL }}"
+              ELASTIC_URL="${{ vars.SIT_ELASTIC_URL }}"
+              GUARDRAILS_SERVER="${{ vars.SIT_GUARDRAILS_SERVER }}"
+              echo "S3_BACKUP_BUCKET_NAME=${{ vars.S3_BACKUP_BUCKET_NAME }}" >> $GITHUB_OUTPUT
+              ;;
+            "uat")
+              INSTANCE_ID="${{ secrets.UAT_EC2_INSTANCE_ID }}"
+              OPENAI_API_KEY="${{ secrets.UAT_OPENAI_API_KEY }}"
+              MONGO_URL="${{ vars.UAT_MONGO_URL }}"
+              KAFKA_BROKER="${{ vars.UAT_KAFKA_BROKER }}"
+              REDIS_URL="${{ vars.UAT_REDIS_URL }}"
+              ELASTIC_URL="${{ vars.UAT_ELASTIC_URL }}"
+              GUARDRAILS_SERVER="${{ vars.UAT_GUARDRAILS_SERVER }}"
+              echo "S3_BACKUP_BUCKET_NAME=${{ vars.S3_BACKUP_BUCKET_NAME }}" >> $GITHUB_OUTPUT
+              ;;
+            "prod")
+              INSTANCE_ID="${{ secrets.PROD_EC2_INSTANCE_ID }}"
+              OPENAI_API_KEY="${{ secrets.PROD_OPENAI_API_KEY }}"
+              MONGO_URL="${{ vars.PROD_MONGO_URL }}"
+              KAFKA_BROKER="${{ vars.PROD_KAFKA_BROKER }}"
+              REDIS_URL="${{ vars.PROD_REDIS_URL }}"
+              ELASTIC_URL="${{ vars.PROD_ELASTIC_URL }}"
+              GUARDRAILS_SERVER="${{ vars.PROD_GUARDRAILS_SERVER }}"
+              echo "S3_BACKUP_BUCKET_NAME=${{ vars.S3_BACKUP_BUCKET_NAME }}" >> $GITHUB_OUTPUT
+              ;;
+            *)
+              INSTANCE_ID="${{ secrets.DEV_EC2_INSTANCE_ID }}"
+              OPENAI_API_KEY="${{ secrets.DEV_OPENAI_API_KEY }}"
+              MONGO_URL="${{ vars.DEV_MONGO_URL }}"
+              KAFKA_BROKER="${{ vars.DEV_KAFKA_BROKER }}"
+              REDIS_URL="${{ vars.DEV_REDIS_URL }}"
+              ELASTIC_URL="${{ vars.DEV_ELASTIC_URL }}"
+              GUARDRAILS_SERVER="${{ vars.DEV_GUARDRAILS_SERVER }}"
+              ;;
+          esac
+          # Output the selected instance ID so it can be used in subsequent steps
+          echo "EC2_INSTANCE_ID=$INSTANCE_ID" >> $GITHUB_OUTPUT
+          echo "OPENAI_API_KEY=$OPENAI_API_KEY" >> $GITHUB_OUTPUT
+          echo "MONGO_URL=$MONGO_URL" >> $GITHUB_OUTPUT
+          echo "KAFKA_BROKER=$KAFKA_BROKER" >> $GITHUB_OUTPUT
+          echo "REDIS_URL=$REDIS_URL" >> $GITHUB_OUTPUT
+          echo "ELASTIC_URL=$ELASTIC_URL" >> $GITHUB_OUTPUT
+          echo "ROC_BACKEND_URL=$ROC_BACKEND_URL" >> $GITHUB_OUTPUT
+          echo "ROC_AUTH_KEY=$ROC_AUTH_KEY" >> $GITHUB_OUTPUT
+          echo "GUARDRAILS_SERVER=$GUARDRAILS_SERVER" >> $GITHUB_OUTPUT
+
+      # 5. Trigger your “smoke script” on EC2 via SSM: pull your Compose files & spin up
+      - name: Deploy
+        if: steps.set_deployment_vars.outputs.EC2_INSTANCE_ID != ''
+        run: |
+          # Define the entire JSON command array as a shell variable.
+          # *** IMPORTANT: No shell comments allowed inside this single-quoted block. ***
+          COMMANDS_JSON='{
+            "commands": [
+              "rm -rf /home/ec2-user/myapp",
+              "mkdir -p /home/ec2-user/myapp",
+              "chown ec2-user:ec2-user /home/ec2-user/myapp",
+              "cd /home/ec2-user/myapp",
+              "rm -rf resmedai-core-framework",
+              "sudo -u ec2-user bash -lc \"git clone -b '\''${{ inputs.branch }}'\'' git@github.com:resmed/resmedai-core-framework.git .\"",
+              "cd /home/ec2-user/myapp",
+              "chmod +x /home/ec2-user/myapp/deploy.sh",
+              "echo \"OPENAI_API_KEY=${{ steps.set_deployment_vars.outputs.OPENAI_API_KEY }}\" > .env",
+              "echo \"MONGO_URL=${{ steps.set_deployment_vars.outputs.MONGO_URL }}\" >> .env",
+              "echo \"KAFKA_BROKER=${{ steps.set_deployment_vars.outputs.KAFKA_BROKER }}\" >> .env",
+              "echo \"REDIS_URL=${{ steps.set_deployment_vars.outputs.REDIS_URL }}\" >> .env",
+              "echo \"ELASTIC_URL=${{ steps.set_deployment_vars.outputs.ELASTIC_URL }}\" >> .env",
+              "echo \"GUARDRAILS_SERVER=${{ steps.set_deployment_vars.outputs.GUARDRAILS_SERVER }}\" >> .env",
+              "echo \"BRANCH_ENV=${{ inputs.branch }}\" >> .env",
+              "echo \"ROC_BACKEND_URL=${{ steps.set_deployment_vars.outputs.ROC_BACKEND_URL }}\" >> .env",
+              "echo '\''ROC_AUTH_KEY=\"${{ steps.set_deployment_vars.outputs.ROC_AUTH_KEY }}\"'\'' >> .env",
+              "echo \"S3_BACKUP_BUCKET_NAME=${{ steps.set_deployment_vars.outputs.S3_BACKUP_BUCKET_NAME }}\" >> .env",
+              "/home/ec2-user/myapp/deploy.sh"
+            ]
+          }'
+
+          # Execute the aws ssm command, referencing the shell variable.
+          aws ssm send-command \
+            --instance-ids "${{ steps.set_deployment_vars.outputs.EC2_INSTANCE_ID }}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Run smoke test: pull repo, docker compose up, stats" \
+            --parameters "$COMMANDS_JSON" \
+            --timeout-seconds 1200 \
+            --output text

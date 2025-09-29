@@ -1,0 +1,54 @@
+Project Context: Event-Driven Microservices with Tantra, Anucha, and Prajna
+
+This Rust-based system implements an event-driven microservices architecture built around Kafka. It consists of three main components:
+
+1. Tantra (API Gateway)
+- Uses Axum for HTTP APIs.
+- Handles client requests, performs HMAC-based API key authentication.
+- Converts API requests into JSON events and sends them to a Kafka topic.
+- Maintains a correlation_id to track responses and route them back to clients.
+- Reads API definitions from a config file and supports dynamic route creation.
+
+2. Anucha (Sidecar Service)
+- Listens to Kafka events (event_topic).
+- Processes each event's business logic generically.
+- Sends responses back to a designated response_topic.
+- Designed to be lightweight and reusable across multiple services.
+
+3. Prajna (Orchestrator - Planned)
+- Future component to handle orchestration, decisioning, or LLM-based workflows.
+- Will manage routing, rules, and possibly service state/context.
+
+
+4. Smriti (DB + Vector Service)
+- Handles both traditional database and vector database operations.
+- Provides a unified abstraction layer to persist and retrieve structured data and semantic embeddings.
+- Integrates with vector databases like Qdrant, and optionally with SQL/NoSQL databases.
+- Designed for modularity so it can evolve to support multiple storage backends and embed use-cases.
+
+5. Kriya (Agent Execution Service)
+- Subscribes to agent-related events from Dhaara (Kafka).
+- Responsible for executing tasks as described in the Agent Design Protocol.
+- Based on the Google A2A (Agent-to-Agent) execution model, enabling structured, autonomous task delegation.
+- Executes agent workflows and sends responses or updates back via the event bus.
+- Works in coordination with Prajna (orchestrator) to fulfill multi-agent or complex interaction flows.
+- Includes V8 JavaScript runtime with polyfills for vector queries (queryVector) and embedding generation (generateEmbedding) that integrate with Redis PubSub.
+
+Technical Highlights:
+- JSON is used for serialization for flexibility and ease of use.
+- Kafka is used for async messaging between services.
+- Redis PubSub bridge in Anucha enables bidirectional communication between Kafka and Redis channels.
+- HMAC-based authentication with x-api-key and Authorization header:
+  Clients sign a base64url-encoded JWT-like message using HS256 with their API secret.
+  The server verifies this signature and parses the payload if valid and within time bounds.
+- Middleware in Axum is used to apply authentication globally.
+- Tantra APIs can be defined and driven from a config file (e.g., for POST /greet, send "test_event" to Kafka).
+- Smriti enables unified DB access and similarity search by bridging structured and semantic storage needs.
+
+Goals:
+- Decoupled, pluggable, observable architecture.
+- Allow dynamic event-driven flows without changing code for each route.
+- Ensure secure access via HMAC auth and structured message passing.
+- Provide JavaScript runtime capabilities for agent execution with seamless service integration via Redis PubSub.
+
+Used Crates: axum, serde, tokio, uuid, rdkafka, hmac, sha2, base64, anyhow, redis, redis_pubsub, rusty_v8

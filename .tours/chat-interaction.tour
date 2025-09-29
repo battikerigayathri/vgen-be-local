@@ -1,0 +1,32 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "Chat Interaction",
+  "steps": [
+    {
+      "file": "tantra.yaml",
+      "description": "Here the chat journey starts, user request will be taken and forwarded to prajna",
+      "line": 72
+    },
+    {
+      "file": "prajna.anucha.yaml",
+      "description": "Here prajna receives the request and validate the chat, session and user. This further forwards request to smriti.",
+      "line": 32
+    },
+    {
+      "file": "smriti.anucha.yaml",
+      "description": "here the query will be taken from prajna to extract the chat and session details. Once extracted, forwarded to prajna.",
+      "line": 81
+    },
+    {
+      "file": "prajna.anucha.yaml",
+      "description": "Here prajna will take the chat details, session details and history if any exsists. And send the data to AI and get the desired output.",
+      "line": 44
+    },
+    {
+      "file": "smriti.anucha.yaml",
+      "description": "After the AI response the response is forwarded to smriti to save the interaction to history permanently. Form here once the record is saved, the response is given back to tantra, which further forwards to user",
+      "line": 94
+    }
+  ],
+  "ref": "feature/agent-runner"
+}

@@ -1,0 +1,298 @@
+service_id: "smriti-sidecar"
+
+dhara:
+  brokers: "0.0.0.0:9092"
+  input_topics: ["general", "smriti"]
+
+routes:
+  - match_event: "CreateVectorCollection" # assuming your events use this type
+    description: "Create a vector collection"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/vector/create-collection"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "CreatedVectorCollection"
+    error_event: "CreateVectorCollectionError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "CreateVectorRecord" # assuming your events use this type
+    description: "Create a vector record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/vector/insert-vector"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "VectorRecordCreated"
+    error_event: "CreateVectorRecordError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "CreateVectorBulkInsert" # assuming your events use this type
+    description: "Create a vector record in bulk"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/vector/bulk-insert"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "VectorBulkInsertSuccess"
+    error_event: "CreateVectorBulkInsertError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryVectorHybrid" # assuming your events use this type
+    description: "Query record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-vector-hybrid"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "QueryVectorHybridSuccess"
+    error_event: "QueryVectorHybridError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+
+  - match_event: "QueryVectorHybridRedis" 
+    description: "Query record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-vector-hybrid"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "QueryVectorHybridSuccess"
+    error_event: "QueryVectorHybridError"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryVectorFreeSearch" # assuming your events use this type
+    description: "Query record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-vector-free-search"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "QueryVectorFreeSearchSuccess"
+    error_event: "QueryVectorFreeSearchError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+
+  - match_event: "QueryVectorFreeSearchRedis" 
+    description: "Query record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-vector-free-search"
+      method: "POST"
+      timeout_ms: 90000
+    success_event: "QueryVectorFreeSearchSuccess"
+    error_event: "QueryVectorFreeSearchError"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "CreateDbCollection" # assuming your events use this type
+    description: "Create a DB Collection"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/create-collection"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "DbCollectionCreated"
+    error_event: "CreateDBCollectionError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "CreateDbRecord" # assuming your events use this type
+    description: "Create a DB record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/create-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "DbRecordCreated"
+    error_event: "CreateDbRecordError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "DeleteDbRecord" # assuming your events use this type
+    description: "Delete a DB record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/delete-record"
+      method: "DELETE"
+      timeout_ms: 30000
+    success_event: "DeletionSuccess"
+    error_event: "DeletionFailure"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "UpdateDbRecord" # assuming your events use this type
+    description: "Update a DB record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/update-record"
+      method: "PUT"
+      timeout_ms: 30000
+    success_event: "UpdateSuccess"
+    error_event: "UpdationFailure"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "GetDbRecord" # assuming your events use this type
+    description: "Get Db record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/get-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "GetDbRecordSuccess"
+    error_event: "GetDbRecordError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryDbRecords" # assuming your events use this type
+    description: "Query record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-records"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "QueryDbRecordSuccess"
+    error_event: "QueryDbRecordError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+    # Create Agent
+  - match_event: "CreateAgentRecord" # assuming your events use this type
+    description: "Save agent details to DB"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/create-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "AgentRecordSavedSuccess"
+    error_event: "CreateDbRecordError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+    # Create Agent
+  - match_event: "SaveToolRecord" # assuming your events use this type
+    description: "Save tool details to DB"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/create-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "AgentRecordSavedSuccess"
+    error_event: "CreateDbRecordError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ChatRequestValidationSuccess" # assuming your events use this type
+    description: "Extract chat and session details using query operation"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-records"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "GuardRails"
+    error_event: "ChatSessionExtractionFailed"
+    response_topics: ["prajna"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "StepsComposedSuccess" # assuming your events use this type
+    description: "User question is resolved and now have to store it to session"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/create-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "ChatSessionSaved"
+    error_event: "SavingChatSessionFailed"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryAgentCardData" # assuming your events use this type
+    description: "Query agent card details from db"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-records"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "QueryAgentCardSuccess"
+    error_event: "QueryAgentCardFailed"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "GetVectorQuery" # assuming your events use this type
+    description: "Query vector for a specific collection"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/vector/query-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "QueryVectorSuccess"
+    error_event: "QueryVectorFailed"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "ToolVectorQuery" # assuming your events use this type
+    description: "Query vector for a specific collection"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/vector/query-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "QueryVectorSuccess"
+    error_event: "QueryVectorFailed"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "CreateHitlSuccess" # assuming your events use this type
+    description: "Create HITL configuration"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/create-record"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "createHitlRecordSuccess"
+    error_event: "FailedToCreateHitlRecord"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "QueryHitlRecords" # assuming your events use this type
+    description: "Query record"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-records"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "QueryDbHitlSuccess"
+    error_event: "QueryDbHitlError"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["kriya"]
+
+  - match_event: "getMarketplaceAgentSuccess" # assuming your events use this type
+    description: "get market place agent"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-records"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "QueryDbAgentSuccess"
+    error_event: "QueryDbAgentError"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]
+
+  - match_event: "getAgentDetailSuccess" # assuming your events use this type
+    description: "get Agent Details"
+    http:
+      target: "http://127.0.0.1:6222"
+      route: "/db/query-records"
+      method: "POST"
+      timeout_ms: 30000
+    success_event: "GetDbAgentDetailsSuccess"
+    error_event: "GetDbAgentDetailsError"
+    response_topics: ["kriya"]
+    error_fallback_topics: ["response"]

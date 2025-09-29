@@ -1,0 +1,35 @@
+FROM amazonlinux:2
+
+# Step 1: Install required packages
+RUN yum install -y \
+    cronie \
+    tar \
+    gzip \
+    aws-cli \
+    https://repo.mongodb.org/yum/amazon/2/mongodb-org/6.0/x86_64/RPMS/mongodb-database-tools-100.9.4.x86_64.rpm \
+    && yum clean all
+
+# Step 2: Create non-root user
+RUN useradd -m backupuser
+
+# Step 3: Prepare logs and permissions
+RUN mkdir -p /home/backupuser/logs && \
+    touch /home/backupuser/mongobackup.log && \
+    chown -R backupuser:backupuser /home/backupuser
+
+# Step 4: Copy backup script and set permissions
+COPY mongobackup.sh /usr/local/bin/mongobackup.sh
+RUN chmod +x /usr/local/bin/mongobackup.sh && \
+    chown backupuser:backupuser /usr/local/bin/mongobackup.sh
+
+COPY --chown=backupuser:backupuser .env .
+
+# Step 5: Create cron file (runs as backupuser)
+RUN echo "30 14 * * * backupuser /usr/local/bin/mongobackup.sh >> /home/backupuser/mongobackup.log 2>&1" > /etc/cron.d/mongobackup
+RUN chmod 0644 /etc/cron.d/mongobackup
+
+# Step 6: Register cron file
+RUN crontab -u backupuser /etc/cron.d/mongobackup
+
+# Step 7: Run crond as root in foreground
+CMD ["crond", "-n", "-p"]

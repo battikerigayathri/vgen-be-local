@@ -1,0 +1,37 @@
+{
+  "name": "Res-AI Dev Container",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".",
+    "args": {}
+  },
+  "runArgs": ["--name", "res-ai-dev", "--network=host"],
+  "workspaceFolder": "/workspace",
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+    "source=rust_target_cache,target=/workspace/target,type=volume",
+    "source=rust_cargo_cache,target=/usr/local/cargo/registry,type=volume"
+  ],
+  "features": {
+    "git": "latest"
+  },
+  "remoteEnv": {
+    "KAFKA_BROKER": "kafka:9092",
+    "ELASTICSEARCH_URL": "http://elasticsearch:9200"
+  },
+  "postCreateCommand": "rustup component add clippy rustfmt && cargo install cargo-watch",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "vadimcn.vscode-lldb",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        "rust-analyzer.checkOnSave.command": "clippy",
+        "editor.formatOnSave": true
+      }
+    }
+  },
+  "forwardPorts": [3000, 6222, 5331, 9319]
+}
