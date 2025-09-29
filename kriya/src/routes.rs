@@ -568,12 +568,12 @@ impl Routes {
                 description,
                 url: format!(
                     "{}/agents/{}",
-                    std::env::var("SERVER_URL").unwrap_or("https://ai.resmed.com".to_string()),
+                    std::env::var("SERVER_URL").unwrap_or("https://ai.vithiit.com".to_string()),
                     slug
                 ),
                 provider: Some(AgentProvider {
-                    organization: "Resmed".to_string(),
-                    url: Some(String::from("https://resmed.com")),
+                    organization: "VGen".to_string(),
+                    url: Some(String::from("https://vithiit.com")),
                 }),
                 version,
                 documentation_url: None,

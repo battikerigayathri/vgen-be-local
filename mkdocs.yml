@@ -1,8 +1,8 @@
-site_name: "resmedai-core-framework"
+site_name: "vgenai-core-framework"
 # site_url: site_url
 # site_author: site_author
-repo_url: https://github.com/resmed/resmedai-core-framework
-repo_name: "resmedai-core-framework"
+repo_url: https://github.com/vgen/vgenai-core-framework
+repo_name: "vgenai-core-framework"
 edit_uri: edit/main/docs/
 copyright: 'Copyright © 2024 ResMed'
 nav:

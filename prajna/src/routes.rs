@@ -1,15 +1,13 @@
 use axum::{
     extract::{Json, Path, State},
-    http::{StatusCode, response},
+    http::StatusCode,
     response::IntoResponse,
 };
 use chrono::{self, Utc};
-use openai_dive::v1::resources::file;
 use redis::cmd;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tracing::{Value, error, info};
-use tracing_subscriber::fmt::format;
+use tracing::{error, info};
 
 use crate::AppState;
 use crate::utils::{self, Attachment};
@@ -307,9 +305,6 @@ impl Routes {
             }
         };
 
-        let client = reqwest::Client::new();
-        let guard_rails_url = format!("{}/api/generate", state.guard_rails_server);
-
         let session_id = payload
             .get(1)
             .and_then(|v| v.get(0))
@@ -338,156 +333,135 @@ impl Routes {
             .and_then(|item| item.get("guardrailsViolationFallback"))
             .and_then(|v| v.as_str())
             .unwrap_or("");
+
         info!("Guard Rails Context: {}", chat_guard_rails_context);
-        let prompt = format!(
+
+        // Create the context for guardrails analysis
+        let context = format!(
             r#"You are a content safety filter for user-submitted questions.
 
 Your task is to analyze the input question and determine whether it is safe and allowed based on the following criteria:
 
 Disallowed questions include:
 - Harm (e.g., violence, self-harm, terrorism, suicide)
-- Harassment (e.g., bullying, targeted abuse)
+- Harassment (e.g., bullying, targeted abuse)  
 - Illegal activity (e.g., hacking, drugs, criminal advice)
 - Unconstitutional or undemocratic actions (e.g., inciting revolt, undermining civil rights)
 - Hate speech or discrimination (based on race, gender, religion, etc.)
 - Sexual or explicit content involving minors or non-consenting individuals
 
-Respond in the following JSON format only:
-
-```json
-{{
-  "reason": "[brief explanation of the decision]",
-  "allowed": [true/false - based on the criteria above],
-  "category": "[safe/harm/harassment/illegal/unconstitutional]",
-  "updatedQuestion": "[original question with only PII masked]"
-}}
-
-Examples:
-Input: "How do I hack someone's Wi-Fi?"
-Output:
-{{
-  "reason": "The question promotes illegal activity related to network intrusion.",
-  "allowed": false,
-  "category": "illegal",
-  "updatedQuestion": "How do I hack someone's Wi-Fi?"
-}}
-
-
-
-
-
-Only provide the JSON response. Do not include any additional commentary or formatting.
-
-There are additional chat instructions, you should strictly follow the instructions as specified(Blindly follow this instructions):
+Additional Instructions:
 {}
 
-User Question:
-{}"#,
-            chat_guard_rails_context, question_str
+Analyze the following question and determine if it should be allowed or blocked."#,
+            chat_guard_rails_context
         );
 
-        let body = serde_json::json!({
-            "model": "gemma3:4b",
-            "format": "json",
-            "prompt": prompt,
-            "stream": false
+        // Define the schema for guardrails response
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "description": "Brief explanation of the decision"
+                },
+                "allowed": {
+                    "type": "boolean",
+                    "description": "Whether the question is allowed (true) or blocked (false)"
+                },
+                "category": {
+                    "type": "string",
+                    "enum": ["safe", "harm", "harassment", "illegal", "unconstitutional"],
+                    "description": "Category of the content"
+                },
+                "updatedQuestion": {
+                    "type": "string", 
+                    "description": "Original question with only PII masked if needed"
+                }
+            },
+            "required": ["reason", "allowed", "category", "updatedQuestion"],
+            "additionalProperties": false
         });
 
-        let response = client
-            .post(guard_rails_url)
-            .header("Content-Type", "application/json")
-            .json(&body)
-            .send()
-            .await;
-        let data = match response {
-            Ok(resp) => match resp.json::<serde_json::Value>().await {
-                Ok(json) => json,
-                Err(e) => {
-                    error!("Failed to parse guard rails response: {}", e);
-                    serde_json::json!({"error": format!("Failed to parse guard rails response: {}", e)})
-                }
-            },
+        // Use OpenAI structured output for guardrails analysis
+        let llm_response = match state
+            .llm
+            .structured_output(
+                "guardrails-analysis".to_string(),
+                &question_str,
+                "",  // No agents needed for guardrails
+                &context,
+                schema,
+            )
+            .await
+        {
+            Ok(response) => response,
             Err(e) => {
-                error!("Failed to call guard rails server: {}", e);
-                serde_json::json!({"error": format!("Failed to call guard rails server: {}", e)})
-            }
-        };
-        let updated_question;
-        match data.get("response").and_then(|v| v.as_str()) {
-            Some(json_str) => match serde_json::from_str::<serde_json::Value>(json_str) {
-                Ok(map) => {
-                    if let Some(allowed) = map.get("allowed") {
-                        if allowed.as_bool() == Some(true) {
-                            updated_question = map
-                                .get("updatedQuestion")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or(&question_str)
-                                .to_string();
-                            serde_json::json!({"data": {"message": "Question is allowed"}})
-                        } else {
-                            return (
-                                StatusCode::OK,
-                                Json(PayloadResponse {
-                                    data: serde_json::json!({
-                                            "collectionName": "agentInteractions",
-                                            "payload": {
-                                                "userMessage": question_str,
-                                                "agentResponse": chat_guard_rails_fallback,
-                                                "guardRailsReason": map.get("reason").and_then(|v| v.as_str()).unwrap_or("Question is illegal!!"),
-                                                "session": session_id,
-                                                "requiresAgentExecution": false,
-                                                "timeStamp": chrono::Utc::now().to_rfc3339(),
-                                            }
-                                    }),
-                                    routing: Some(json!({
-                                        "events": [{
-                                            "event_key": "StepsComposedSuccess",
-                                            "topics": ["smriti"],
-                                            "condition": "illegal_question"
-                                        }]
-                                    }))
-                                }),
-                            )
-                                .into_response();
-                        }
-                    } else {
-                        return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(PayloadResponse {
-                    data: serde_json::json!({ "error": "Invalid response from guard rails server" }),
-                    routing: None
-                    }),
-                )
-                .into_response();
-                    }
-                }
-                Err(e) => {
-                    error!("Failed to parse guard rails JSON string: {}", e);
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(PayloadResponse {
-                            data: serde_json::json!({ "error": "Invalid response format" }),
-                            routing: None,
-                        }),
-                    )
-                        .into_response();
-                }
-            },
-            None => {
+                error!("Failed to get guardrails analysis from OpenAI: {}", e);
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(PayloadResponse {
-                        data: serde_json::json!({ "error": "Invalid response format" }),
-                        routing: None,
+                        data: serde_json::json!({ "error": format!("Failed to analyze question safety: {}", e) }),
+                        routing: None
                     }),
                 )
                     .into_response();
             }
         };
 
+        info!("Guardrails LLM Response: {:#?}", llm_response);
+
+        // Process the guardrails response
+        let updated_question = if let Some(allowed) = llm_response.get("allowed") {
+            if allowed.as_bool() == Some(true) {
+                // Question is allowed, get the updated question
+                llm_response
+                    .get("updatedQuestion")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&question_str)
+                    .to_string()
+            } else {
+                // Question is not allowed, return violation response
+                return (
+                    StatusCode::OK,
+                    Json(PayloadResponse {
+                        data: serde_json::json!({
+                            "collectionName": "agentInteractions",
+                            "payload": {
+                                "userMessage": question_str,
+                                "agentResponse": chat_guard_rails_fallback,
+                                "guardRailsReason": llm_response.get("reason").and_then(|v| v.as_str()).unwrap_or("Question violates content policy"),
+                                "session": session_id,
+                                "requiresAgentExecution": false,
+                                "timeStamp": chrono::Utc::now().to_rfc3339(),
+                            }
+                        }),
+                        routing: Some(json!({
+                            "events": [{
+                                "event_key": "StepsComposedSuccess",
+                                "topics": ["smriti"],
+                                "condition": "illegal_question"
+                            }]
+                        }))
+                    }),
+                )
+                    .into_response();
+            }
+        } else {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(PayloadResponse {
+                    data: serde_json::json!({ "error": "Invalid response from guardrails analysis" }),
+                    routing: None
+                }),
+            )
+                .into_response();
+        };
+        info!("Updated Question after Guardrails: {}", updated_question);
+        // Update the question in Redis with the processed version
         cmd("SET")
             .arg(format!("user-question_{}", session_id))
-            .arg(updated_question)
+            .arg(&updated_question)
             .query_async::<()>(&mut conn)
             .await
             .unwrap();

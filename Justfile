@@ -99,6 +99,11 @@ kriya:
     @echo "⚡ Starting Kriya (Agent Execution Service)..."
     cargo watch -w kriya/src -x "run -p kriya"
 
+clear-ports:
+    @echo "Clearing common development ports..."
+    @just kill-ports 3000 9319 6222 5331
+    @echo "✅ Common development ports cleared"
+
 
 
 # Stop all services (useful for cleanup)

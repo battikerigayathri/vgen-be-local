@@ -18,7 +18,7 @@ pub async fn mcp_client(
     let client_details: InitializeRequestParams = InitializeRequestParams {
         capabilities: ClientCapabilities::default(),
         client_info: Implementation {
-            name: "resmed-ai-mcp-client-core".into(),
+            name: "vgenvit-ai-mcp-client-core".into(),
             version: "0.1.0".into(),
         },
         protocol_version: "2024-11-05".into(),

@@ -6,24 +6,24 @@ metadata:
   name: "core-framework"
 
   # Describe what your project is and what it does
-  description: "Core framework for Resmed AI"
+  description: "Core framework for VGen AI"
 
   # This is the non-slug version of your project's name, such as "ResMed Awesome App"
-  title: "resmedai-core-framework"
+  title: "vgenai-core-framework"
 
   # Provide relevant links for your project, such as where it's repo is located, the staging url, any extra docs, etc.
   links:
     - title: HomePage
-      url: "https://github.com/resmed/resmedai-core-framework"
+      url: "https://github.com/vgen/vgenai-core-framework"
 
   # Fill out info for location of mkdocs or api spec
   annotations:
     backstage.io/techdocs-ref: dir:.
-    sonarqube.org/project-key: "resmed_resmedai-core-framework"
-    resmed.com/capability-code: ""
-    resmed.com/business-owner: ""
-    resmed.com/business-vertical: ""
-    resmed.com/product-identifier: ""
+    sonarqube.org/project-key: "vgen_vgenai-core-framework"
+    vgen.com/capability-code: ""
+    vgen.com/business-owner: ""
+    vgen.com/business-vertical: ""
+    vgen.com/product-identifier: ""
 
 spec:
   # Valid type are service, website, library etc # Read More at https://backstage.io/docs/features/software-catalog/descriptor-format/#spec-varies
