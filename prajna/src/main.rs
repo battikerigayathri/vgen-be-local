@@ -16,6 +16,8 @@ mod utils;
 use deadpool_redis::{Pool, Runtime};
 use llm::{Llm, OpenAI};
 
+use crate::llm::Gemini;
+
 #[derive(Serialize)]
 #[allow(dead_code)]
 struct SuccessResponse {
@@ -25,6 +27,7 @@ struct SuccessResponse {
 #[derive(Clone)]
 struct AppState {
     llm: Arc<dyn Llm + Send + Sync>,
+    gemini: Arc<dyn Llm + Send + Sync>,
     redis: Pool,
     guard_rails_server: String,
 }
@@ -138,6 +141,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // let openai_api_key = std::env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set");
     let openai = OpenAI::new();
     let shared_llm: Arc<dyn Llm + Send + Sync> = Arc::new(openai);
+    let gemini_llm: Arc<dyn Llm + Send + Sync> = Arc::new(Gemini::new());
     let redis_url =
         std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".to_string());
     let pool = deadpool_redis::Config::from_url(redis_url).create_pool(Some(Runtime::Tokio1))?;
@@ -145,6 +149,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| "http://localhost:8000".to_string());
     let app_state = AppState {
         llm: shared_llm,
+        gemini: gemini_llm,
         redis: pool,
         guard_rails_server: guard_rails_server.clone()
     };
