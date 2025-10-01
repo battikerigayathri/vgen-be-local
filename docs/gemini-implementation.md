@@ -1,47 +1,93 @@
 # Gemini Implementation for LLM Trait
 
-This document describes the Gemini implementation that follows the same `Llm` trait as OpenAI.
+This document describes the Gemini implementation that follows the same `Llm` trait as OpenAI, now updated to use the latest Gemini 2.5 Flash model and official API format.
 
 ## Overview
 
-The `Gemini` struct implements the `Llm` trait using Google's Gemini API via direct HTTP calls. This provides the same interface as the OpenAI implementation, allowing for easy switching between LLM providers.
+The `Gemini` struct implements the `Llm` trait using Google's Gemini API via direct HTTP calls. This provides the same interface as the OpenAI implementation, allowing for easy switching between LLM providers. The implementation has been updated to use the official Gemini API format with proper authentication headers and the latest model versions.
 
 ## Features Implemented
 
 ### 1. `answer_question`
-- Supports conversation history
-- Uses Gemini 1.5 Flash model
-- Handles context and question processing
+- ✅ **Updated to Gemini 2.5 Flash model**
+- ✅ **Official API authentication with `x-goog-api-key` header**
+- ✅ Supports conversation history
+- ✅ Handles context and question processing
+- ✅ Proper error handling and response parsing
 
 ### 2. `get_embedding`
-- Supports text-embedding-004 and embedding-001 models
-- Returns embedding vectors as Vec<f32>
-- Configurable dimensions (though Gemini may not support all dimension sizes)
+- ✅ **Uses official embedContent API**
+- ✅ Supports text-embedding-004 and embedding-001 models
+- ✅ Returns embedding vectors as Vec<f32>
+- ✅ Proper API authentication
 
 ### 3. `structured_output`
-- Uses prompt-based approach for JSON generation
-- Includes schema validation and parsing
-- Handles JSON extraction from response
+- ✅ **Native JSON schema support with `responseMimeType: "application/json"`**
+- ✅ **Automatic schema conversion from JSON Schema to Gemini format**
+- ✅ **No more prompt-based JSON parsing - uses native structured output**
+- ✅ Validates response format automatically
+- ✅ Better reliability for structured data
 
 ### 4. `orchestrator`
-- Implements the same orchestration logic as OpenAI
-- Analyzes conversation history for previous tool results
-- Determines user intent for reusing vs. executing new tools
+- ✅ Implements the same orchestration logic as OpenAI
+- ✅ Analyzes conversation history for previous tool results
+- ✅ Determines user intent for reusing vs. executing new tools
+- ✅ Uses native structured output for better reliability
 
 ### 5. `voice_to_text`
-- Supports multimodal audio processing
-- Handles base64 audio data
-- Uses Gemini's vision/audio capabilities
+- ✅ **Updated to use correct `inlineData` format**
+- ✅ Supports multimodal audio processing
+- ✅ Handles base64 audio data
+- ✅ Uses Gemini 2.5 Flash multimodal capabilities
+
+### 6. **NEW: File Upload Support**
+- ✅ **`upload_file()` - Upload large files for multimodal processing**
+- ✅ **`generate_content_with_files()` - Process uploaded videos, images, documents**
+- ✅ **Resumable upload API for large files (>20MB)**
+- ✅ **Inline data for smaller files (<20MB)**
 
 ## Environment Setup
 
-Set your Google API key:
+Set your Google API key (you can get one from Google AI Studio):
 ```bash
 export GOOGLE_API_KEY=your_api_key_here
+# or 
+export GEMINI_API_KEY=your_api_key_here  # Alternative name
 ```
 
-## Usage Example
+## API Updates
 
+The implementation now uses the **official Gemini 2.5 Flash API format**:
+
+### Authentication
+- ✅ Uses `x-goog-api-key` header instead of query parameter
+- ✅ Follows official Google API authentication standards
+
+### Model Versions
+- ✅ **Gemini 2.5 Flash** for text generation and multimodal processing
+- ✅ **text-embedding-004** for embeddings
+- ✅ Latest model endpoints without version suffixes
+
+### Structured Output
+- ✅ **Native JSON response** with `responseMimeType: "application/json"`
+- ✅ **Response schema validation** with `responseSchema`
+- ✅ **Automatic schema conversion** from standard JSON Schema format
+
+### API Endpoints
+```
+# Text Generation
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent
+
+# Embeddings  
+POST https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent
+
+# File Upload (for large files)
+POST https://generativelanguage.googleapis.com/upload/v1beta/files
+```
+
+## Usage Examples
+
+### Basic Text Generation
 ```rust
 use prajna::llm::{Llm, Gemini};
 
@@ -59,17 +105,69 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     println!("Response: {}", response);
     
-    // Get embeddings
-    let embeddings = gemini.get_embedding(
-        "Hello world",
-        "text-embedding-004",
-        768
-    ).await?;
-    
-    println!("Embeddings: {:?}", embeddings.len());
-    
     Ok(())
 }
+```
+
+### Native Structured Output
+```rust
+use serde_json::json;
+
+let schema = json!({
+    "type": "object",
+    "properties": {
+        "benefits": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "description": {"type": "string"}
+                }
+            }
+        }
+    }
+});
+
+let result = gemini.structured_output(
+    "renewable-energy".to_string(),
+    "List 3 benefits of renewable energy",
+    "[]",
+    "You are an environmental expert.",
+    schema
+).await?;
+
+println!("Structured response: {:#}", result);
+```
+
+### File Upload and Multimodal Processing
+```rust
+// Upload a video file
+let video_data = std::fs::read("video.mp4")?;
+let file_uri = gemini.upload_file(
+    video_data,
+    "video/mp4",
+    "Sample Video"
+).await?;
+
+// Generate content from the uploaded video
+let response = gemini.generate_content_with_files(
+    "Summarize this video and create a quiz based on it.",
+    vec![(file_uri, "video/mp4".to_string())]
+).await?;
+
+println!("Video analysis: {}", response);
+```
+
+### Embeddings
+```rust
+let embeddings = gemini.get_embedding(
+    "Hello world",
+    "text-embedding-004",
+    768
+).await?;
+
+println!("Generated {} dimensional embedding", embeddings.len());
 ```
 
 ## API Differences from OpenAI
