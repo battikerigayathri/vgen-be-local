@@ -33,9 +33,8 @@ impl Gemini {
     ) -> Result<Vec<f32>, Box<dyn std::error::Error + Send + Sync>> {
         // Determine the embedding model
         let embedding_model = match model_name {
-            "text-embedding-004" => "text-embedding-004",
-            "embedding-001" => "embedding-001",
-            _ => "text-embedding-004", // default fallback
+            "gemini-embedding-001" => "gemini-embedding-001",
+            _ => "gemini-embedding-001", // default fallback
         };
 
         let request_body = json!({
@@ -501,8 +500,10 @@ Conversation History(userMessage, agentResponse, functions:(result, skill_id)): 
                     if let Some(parts) = content.get("parts").and_then(|p| p.as_array()) {
                         if let Some(part) = parts.first() {
                             if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
-                                info!("Audio transcription successful");
-                                return Ok(text.to_string());
+                                info!("Audio transcription successful, content: {}", text);
+                                return Ok(serde_json::to_string(&json!({
+                                    "text": text
+                                }))?);
                             }
                         }
                     }

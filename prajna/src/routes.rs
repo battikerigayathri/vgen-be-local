@@ -709,8 +709,7 @@ Analyze the following question and determine if it should be allowed or blocked.
             question_str.clone()
         };
 
-        let llm_answer = state
-            .llm
+        let llm_answer = state.gemini
             .orchestrator(
                 enhanced_question.clone(),
                 &system_context,
@@ -811,7 +810,7 @@ Analyze the following question and determine if it should be allowed or blocked.
             .and_then(|v| v.as_array())
             .unwrap_or(&empty_vec);
         let llm_response = state
-            .llm
+            .gemini
             .answer_question(
                 payload
                     .get("question")
@@ -1025,7 +1024,7 @@ Analyze the following question and determine if it should be allowed or blocked.
         };
 
         let llm_response = match state
-            .llm
+            .gemini
             .structured_output(
                 name.to_string(),
                 question,
@@ -1180,7 +1179,7 @@ Analyze the following question and determine if it should be allowed or blocked.
                     // For JSON output, use structured_output function
                     let extraction_result = utils::extract_content_from_attachments(
                         vec![attachment],
-                        state.llm.clone(),
+                        state.gemini.clone(),
                     )
                     .await;
 
@@ -1455,7 +1454,7 @@ Analyze the following question and determine if it should be allowed or blocked.
 
         // Call LLM to convert voice input to text
         let llm_response = state
-            .llm
+            .gemini
             .voice_to_text(audio_content)
             .await
             .unwrap_or_else(|e| e.to_string());
@@ -1512,8 +1511,8 @@ Analyze the following question and determine if it should be allowed or blocked.
         for chunk in chunks {
             // Use LLM's get_embedding function
             let embedding = match state
-                .llm
-                .get_embedding(&chunk.text, "text-embedding-3-small", 1536)
+                .gemini
+                .get_embedding(&chunk.text, "gemini-embedding-001", 1536)
                 .await
             {
                 Ok(emb) => emb,
