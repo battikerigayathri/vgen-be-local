@@ -26,6 +26,22 @@ pub struct GeneralChatRequest {
 }
 
 #[derive(Serialize, Deserialize)]
+pub struct MultimediaItem {
+    #[serde(rename = "data")]
+    pub base64_data: String,
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct MultimediaStructuredOutputRequest {
+    prompt: String,
+    schema: serde_json::Value,
+    #[serde(rename = "multimediaData")]
+    multimedia_data: Vec<MultimediaItem>,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct VoiceToTextRequest {
     audio: String, // Base64 encoded audio data
 }
@@ -375,7 +391,7 @@ Analyze the following question and determine if it should be allowed or blocked.
                     "description": "Category of the content"
                 },
                 "updatedQuestion": {
-                    "type": "string", 
+                    "type": "string",
                     "description": "Original question with only PII masked if needed"
                 }
             },
@@ -385,11 +401,11 @@ Analyze the following question and determine if it should be allowed or blocked.
 
         // Use OpenAI structured output for guardrails analysis
         let llm_response = match state
-            .llm
+            .gemini
             .structured_output(
                 "guardrails-analysis".to_string(),
                 &question_str,
-                "",  // No agents needed for guardrails
+                "", // No agents needed for guardrails
                 &context,
                 schema,
             )
@@ -537,7 +553,8 @@ Analyze the following question and determine if it should be allowed or blocked.
                                 .unwrap_or(&empty_vec)
                                 .iter()
                                 .map(|skill| {
-                                    let skill_name =  skill.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                                    let skill_name =
+                                        skill.get("name").and_then(|v| v.as_str()).unwrap_or("");
                                     let skill_context = skill
                                         .get("systemInstructions")
                                         .and_then(|v| v.as_array())
@@ -588,7 +605,8 @@ Analyze the following question and determine if it should be allowed or blocked.
                                 .unwrap_or(&empty_vec)
                                 .iter()
                                 .map(|skill| {
-                                    let skill_name =  skill.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                                    let skill_name =
+                                        skill.get("name").and_then(|v| v.as_str()).unwrap_or("");
                                     let skill_context = skill
                                         .get("systemInstructions")
                                         .and_then(|v| v.as_array())
@@ -709,7 +727,8 @@ Analyze the following question and determine if it should be allowed or blocked.
             question_str.clone()
         };
 
-        let llm_answer = state.gemini
+        let llm_answer = state
+            .gemini
             .orchestrator(
                 enhanced_question.clone(),
                 &system_context,
@@ -1438,9 +1457,8 @@ Analyze the following question and determine if it should be allowed or blocked.
             }
         };
 
-
         let audio_content = payload.audio.clone();
-        
+
         if audio_content.is_empty() {
             return (
                 StatusCode::BAD_REQUEST,
@@ -1503,7 +1521,11 @@ Analyze the following question and determine if it should be allowed or blocked.
 
         // Create chunks
         let chunks = Self::create_text_chunks(text, chunk_size, overlap, file_name);
-        info!("Created {} chunks from text, -- {}", chunks.len(), file_name);
+        info!(
+            "Created {} chunks from text, -- {}",
+            chunks.len(),
+            file_name
+        );
 
         // Generate embeddings for each chunk using LLM
         let mut embeddings_data = Vec::new();
@@ -1547,6 +1569,124 @@ Analyze the following question and determine if it should be allowed or blocked.
                 routing: None,
             }),
         )
+    }
+
+    pub async fn gemini_multimedia_structured_output(
+        State(state): State<AppState>,
+        payload: Result<
+            Json<MultimediaStructuredOutputRequest>,
+            axum::extract::rejection::JsonRejection,
+        >,
+    ) -> impl IntoResponse {
+        info!("Received Gemini Multimedia Structured Output request");
+
+        let input_data = match payload {
+            Ok(Json(payload)) => payload,
+            Err(e) => {
+                error!("Failed to parse MultimediaStructuredOutputRequest: {}", e);
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(PayloadResponse {
+                        data: json!({"error": format!("Failed to parse body: {}", e)}),
+                        routing: None,
+                    }),
+                );
+            }
+        };
+
+        info!("Processing {} multimedia items", input_data.multimedia_data.len());
+        
+        // Convert MultimediaItem to tuple format
+        let multimedia_tuples: Vec<(String, String)> = input_data.multimedia_data
+            .into_iter()
+            .map(|item| (item.base64_data, item.mime_type))
+            .collect();
+        
+        match state.gemini.multimedia_structured_output(
+            &input_data.prompt,
+            multimedia_tuples,
+            input_data.schema,
+        ).await {
+            Ok(result) => {
+                info!("Multimedia structured output successful");
+                (
+                    StatusCode::OK,
+                    Json(PayloadResponse {
+                        data: result,
+                        routing: None,
+                    }),
+                )
+            }
+            Err(e) => {
+                error!("Multimedia structured output failed: {}", e);
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(PayloadResponse {
+                        data: json!({"error": format!("Multimedia analysis failed: {}", e)}),
+                        routing: None,
+                    }),
+                )
+            }
+        }
+    }
+
+    pub async fn openai_multimedia_structured_output(
+        State(state): State<AppState>,
+        payload: Result<
+            Json<MultimediaStructuredOutputRequest>,
+            axum::extract::rejection::JsonRejection,
+        >,
+    ) -> impl IntoResponse {
+        info!("Received OpenAI Multimedia Structured Output request");
+
+        let input_data = match payload {
+            Ok(Json(payload)) => payload,
+            Err(e) => {
+                error!("Failed to parse MultimediaStructuredOutputRequest: {}", e);
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(PayloadResponse {
+                        data: json!({"error": format!("Failed to parse body: {}", e)}),
+                        routing: None,
+                    }),
+                );
+            }
+        };
+
+        info!("Processing {} multimedia items with OpenAI", input_data.multimedia_data.len());
+        
+        // Convert MultimediaItem to tuple format
+        let multimedia_tuples: Vec<(String, String)> = input_data.multimedia_data
+            .into_iter()
+            .map(|item| (item.base64_data, item.mime_type))
+            .collect();
+        
+        match state.llm.multimedia_structured_output(
+            &input_data.prompt,
+            multimedia_tuples,
+            input_data.schema,
+        ).await {
+            Ok(result) => {
+                info!("OpenAI multimedia structured output successful");
+                (
+                    StatusCode::OK,
+                    Json(PayloadResponse {
+                        data: result,
+                        routing: None,
+                    }),
+                )
+            }
+            Err(e) => {
+                error!("OpenAI multimedia structured output failed: {}", e);
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(PayloadResponse {
+                        data: json!({"error": format!("OpenAI multimedia analysis failed: {}", e)}),
+                        routing: None,
+                    }),
+                )
+            }
+        }
     }
 
     fn create_text_chunks(

@@ -77,6 +77,18 @@ routes:
     response_topics: ["response"]
     error_fallback_topics: ["response"]
 
+  - match_event: "GeminiMultimediaStructuredOutput" 
+    description: "Get structured output from Gemini Multimedia model"
+    http:
+      target: "http://127.0.0.1:5331"
+      route: "/gemini-multimedia-structured-output"
+      method: "POST"
+      timeout_ms: 40000
+    success_event: "GeminiMultimediaStructuredOutputSuccess"
+    error_event: "GeminiMultimediaStructuredOutputError"
+    response_topics: ["response"]
+    error_fallback_topics: ["response"]
+
   - match_event: "GuardRails" 
     description: "Check the question from user"
     http:

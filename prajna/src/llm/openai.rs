@@ -415,7 +415,7 @@ Conversation History(userMessage, agentResponse, functions:(result, skill_id)): 
         });
 
         // Call structured_output to get the orchestration plan
-        let result = self
+        let result: Value = self
             .structured_output(
                 "orchestration-plan".to_string(),
                 &query,
@@ -505,6 +505,91 @@ Conversation History(userMessage, agentResponse, functions:(result, skill_id)): 
                 info!("Transcription API error: {:?}", e);
                 Err(format!("Transcription failed: {}", e).into())
             }
+        }
+    }
+
+    async fn multimedia_structured_output(
+        &self,
+        prompt: &str,
+        multimedia_data: Vec<(String, String)>, // (base64_data, mime_type) pairs
+        schema: serde_json::Value,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        // For now, OpenAI multimedia support is not fully implemented with the current openai-dive crate
+        // This would require vision API support which may need different types/imports
+        
+        // If there's multimedia data, provide an informative error
+        if !multimedia_data.is_empty() {
+            let mime_types: Vec<String> = multimedia_data.iter().map(|(_, mime)| mime.clone()).collect();
+            return Err(format!(
+                "Multimedia structured output is not yet implemented for OpenAI. \
+                Received {} multimedia items with types: {:?}. \
+                This feature is fully supported in the Gemini implementation. \
+                For OpenAI, please use text-only structured output for now.", 
+                multimedia_data.len(), 
+                mime_types
+            ).into());
+        }
+
+        // If no multimedia data, fall back to text-only structured output
+        let messages = vec![
+            ChatMessage::System {
+                content: ChatMessageContent::Text(format!(
+                    "You are a helpful assistant that provides structured JSON responses. \
+                    Please respond with valid JSON that matches this schema exactly: {}", 
+                    serde_json::to_string_pretty(&schema)?
+                )),
+                name: None,
+            },
+            ChatMessage::User {
+                content: ChatMessageContent::Text(prompt.to_string()),
+                name: None,
+            }
+        ];
+
+        let parameters = ChatCompletionParametersBuilder::default()
+            .model(Gpt4Model::Gpt41.to_string())
+            .messages(messages)
+            .response_format(ChatCompletionResponseFormat::JsonObject)
+            .temperature(0.1)
+            .build()?;
+
+        let response = self.client.chat().create(parameters).await?;
+
+        if let Some(choice) = response.choices.first() {
+            match &choice.message {
+                ChatMessage::Assistant {
+                    content: Some(ChatMessageContent::Text(content)),
+                    ..
+                } => {
+                    // Try to parse the response as JSON
+                    match serde_json::from_str::<serde_json::Value>(content) {
+                        Ok(json_value) => Ok(json_value),
+                        Err(_) => {
+                            // If direct parsing fails, try to extract JSON from the response
+                            let cleaned_response = content.trim();
+                            if let Some(json_start) = cleaned_response.find('{') {
+                                if let Some(json_end) = cleaned_response.rfind('}') {
+                                    let json_str = &cleaned_response[json_start..=json_end];
+                                    match serde_json::from_str::<serde_json::Value>(json_str) {
+                                        Ok(json_value) => Ok(json_value),
+                                        Err(e) => Err(format!("Failed to parse JSON from OpenAI response: {}", e).into()),
+                                    }
+                                } else {
+                                    Err("No valid JSON found in OpenAI response".into())
+                                }
+                            } else {
+                                Err("No JSON structure found in OpenAI response".into())
+                            }
+                        }
+                    }
+                }
+                ChatMessage::Assistant { content: None, .. } => {
+                    Err("No content in OpenAI response".into())
+                }
+                _ => Err("Invalid response type from OpenAI".into()),
+            }
+        } else {
+            Err("No choices in OpenAI response".into())
         }
     }
 }

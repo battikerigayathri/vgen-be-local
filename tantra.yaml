@@ -66,6 +66,14 @@ routes:
     description: "Create a DB record in a specific collection"
     authentication: true
 
+
+  - path: /gemini-multimedia-structured-output
+    method: POST
+    event_name: GeminiMultimediaStructuredOutput
+    kafka_topic: prajna
+    description: "Get structured output from Gemini Multimedia model"
+    authentication: true
+
   - path: /delete-record
     method: POST
     event_name: DeleteDbRecord

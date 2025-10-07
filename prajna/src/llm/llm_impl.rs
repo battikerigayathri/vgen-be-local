@@ -37,4 +37,13 @@ pub trait Llm {
         &self,
         audio: String,
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>>;
+
+    /// Generate structured JSON output with multimedia content (PDFs, images, videos, etc.)
+    /// This method accepts base64 encoded multimedia data and returns structured JSON according to the provided schema
+    async fn multimedia_structured_output(
+        &self,
+        prompt: &str,
+        multimedia_data: Vec<(String, String)>, // (base64_data, mime_type) pairs
+        schema: serde_json::Value,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>>;
 }

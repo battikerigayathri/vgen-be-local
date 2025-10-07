@@ -176,6 +176,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/guard-rails", post(Routes::guard_rails))
         .route("/voice-text", post(Routes::voice_text))
         .route("/generate-embedding", post(Routes::generate_embedding))
+        .route("/gemini-multimedia-structured-output", post(Routes::gemini_multimedia_structured_output))
+        .route("/openai-multimedia-structured-output", post(Routes::openai_multimedia_structured_output))
         .layer(DefaultBodyLimit::max(100 * 1024 * 1024)) // 100MB body limit for large audio files
         .with_state(app_state);
 

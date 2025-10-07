@@ -513,6 +513,16 @@ Conversation History(userMessage, agentResponse, functions:(result, skill_id)): 
 
         Err("No transcription result from Gemini".into())
     }
+
+    async fn multimedia_structured_output(
+        &self,
+        prompt: &str,
+        multimedia_data: Vec<(String, String)>, // (base64_data, mime_type) pairs
+        schema: serde_json::Value,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        // Use the instance method we defined above
+        self.multimedia_structured_output(prompt, multimedia_data, schema).await
+    }
 }
 
 // Helper function to convert JSON Schema to Gemini's response schema format
@@ -683,6 +693,111 @@ impl Gemini {
         }
 
         Err("No response generated from Gemini".into())
+    }
+
+    /// Generate structured JSON output with multimedia content (PDFs, images, videos, etc.)
+    /// This method accepts base64 encoded multimedia data and returns structured JSON according to the provided schema
+    pub async fn multimedia_structured_output(
+        &self,
+        prompt: &str,
+        multimedia_data: Vec<(String, String)>, // (base64_data, mime_type) pairs
+        schema: Value,
+    ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+        let mut parts = vec![json!({"text": prompt})];
+        
+        // Add multimedia data as inline_data
+        for (base64_data, mime_type) in multimedia_data {
+            parts.push(json!({
+                "inline_data": {
+                    "mime_type": mime_type,
+                    "data": base64_data
+                }
+            }));
+        }
+
+        // Convert JSON schema to Gemini's response schema format
+        let gemini_schema = convert_json_schema_to_gemini_schema(&schema);
+
+        let request_body = json!({
+            "contents": [{
+                "parts": parts
+            }],
+            "generationConfig": {
+                "temperature": 0.1,
+                "topP": 0.8,
+                "topK": 40,
+                "maxOutputTokens": 8192,
+                "responseMimeType": "application/json",
+                "responseSchema": gemini_schema
+            }
+        });
+
+        let url = format!("{}/models/gemini-2.5-flash:generateContent", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .header("x-goog-api-key", &self.api_key)
+            .header("Content-Type", "application/json")
+            .json(&request_body)
+            .send()
+            .await?;
+
+        if !response.status().is_success() {
+            let error_text = response.text().await?;
+            return Err(format!("Gemini multimedia structured output API error: {}", error_text).into());
+        }
+
+        let response_json: Value = response.json().await?;
+        
+        let response_text = if let Some(candidates) = response_json.get("candidates").and_then(|c| c.as_array()) {
+            if let Some(candidate) = candidates.first() {
+                if let Some(content) = candidate.get("content") {
+                    if let Some(parts) = content.get("parts").and_then(|p| p.as_array()) {
+                        if let Some(part) = parts.first() {
+                            if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
+                                text.to_string()
+                            } else {
+                                return Err("No text in response part".into());
+                            }
+                        } else {
+                            return Err("No parts in response content".into());
+                        }
+                    } else {
+                        return Err("No parts array in content".into());
+                    }
+                } else {
+                    return Err("No content in response candidate".into());
+                }
+            } else {
+                return Err("No candidates in response".into());
+            }
+        } else {
+            return Err("No candidates array in response".into());
+        };
+
+        info!("Multimedia structured output response: {}", response_text);
+        
+        // Try to parse the response as JSON
+        match serde_json::from_str::<Value>(&response_text) {
+            Ok(json_value) => Ok(json_value),
+            Err(_) => {
+                // If direct parsing fails, try to extract JSON from the response
+                let cleaned_response = response_text.trim();
+                if let Some(json_start) = cleaned_response.find('{') {
+                    if let Some(json_end) = cleaned_response.rfind('}') {
+                        let json_str = &cleaned_response[json_start..=json_end];
+                        match serde_json::from_str::<Value>(json_str) {
+                            Ok(json_value) => Ok(json_value),
+                            Err(e) => Err(format!("Failed to parse JSON from Gemini multimedia response: {}", e).into()),
+                        }
+                    } else {
+                        Err("No valid JSON found in Gemini multimedia response".into())
+                    }
+                } else {
+                    Err("No JSON structure found in Gemini multimedia response".into())
+                }
+            }
+        }
     }
 }
 
@@ -913,6 +1028,66 @@ mod tests {
                 }
                 Err(e) => {
                     println!("Structured output test failed (expected if API key not set): {}", e);
+                }
+            }
+        } else {
+            println!("Skipping test: GOOGLE_API_KEY not set");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_multimedia_structured_output() {
+        dotenv().ok();
+        if env::var("GOOGLE_API_KEY").is_ok() {
+            let gemini = Gemini::new();
+            
+            // Create a fake base64 PDF data for testing (in real usage, this would be actual PDF data)
+            let fake_pdf_base64 = "JVBERi0xLjQKJdPr6eEKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKL01lZGlhQm94IFswIDAgNjEyIDc5Ml0KPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA2MTIgNzkyXQovQ29udGVudHMgNCAwIFIKL1Jlc291cmNlcyA8PAovRm9udCA8PAovRjEgNSAwIFIKPj4KPj4KL1Byb2NTZXQgWy9QREYgL1RleHRdCj4+CmVuZG9iago0IDAgb2JqCjw8Ci9MZW5ndGggNDQKPj4Kc3RyZWFtCkJUCi9GMSAxMiBUZgoxMDAgNzAwIFRkCihIZWxsbyBXb3JsZCEpIFRqCkVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0OSAwMDAwMCBuIAowMDAwMDAwMzQxIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNgovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKNDI0CiUlRU9GCg==";
+            
+            let multimedia_data = vec![(fake_pdf_base64.to_string(), "application/pdf".to_string())];
+            
+            let prompt = "Tell me in detail about the PDF document. Explain about images if any, and return the exact content from the document.";
+            
+            let schema = serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "documentContent": {
+                        "type": "string",
+                        "description": "Complete document content exactly"
+                    },
+                    "description": {
+                        "type": "string", 
+                        "description": "A short one-sentence description."
+                    },
+                    "hasImages": {
+                        "type": "boolean",
+                        "description": "Whether the document contains images"
+                    },
+                    "pageCount": {
+                        "type": "integer",
+                        "description": "Number of pages in the document"
+                    }
+                },
+                "required": ["documentContent", "description"]
+            });
+
+            let result = gemini.multimedia_structured_output(prompt, multimedia_data, schema).await;
+            
+            match result {
+                Ok(json_response) => {
+                    println!("Multimedia structured output: {:#?}", json_response);
+                    assert!(json_response.is_object(), "Should return a JSON object");
+                    
+                    // Verify required fields are present
+                    assert!(json_response.get("documentContent").is_some(), "Should have documentContent");
+                    assert!(json_response.get("description").is_some(), "Should have description");
+                    
+                    if let Some(content) = json_response.get("documentContent").and_then(|c| c.as_str()) {
+                        assert!(!content.is_empty(), "Document content should not be empty");
+                    }
+                }
+                Err(e) => {
+                    println!("Multimedia structured output test failed (expected if API key not set): {}", e);
                 }
             }
         } else {
