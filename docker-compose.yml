@@ -58,7 +58,7 @@ services:
 
 
   kafka:
-    image: bitnami/kafka:4.0.0
+    image: bitnamilegacy/kafka:4.0.0
     container_name: dhaara
     ports:
       - "9092:9092"
@@ -77,6 +77,8 @@ services:
       - KAFKA_CFG_MESSAGE_MAX_BYTES=104857600
       - KAFKA_CFG_REPLICA_FETCH_MAX_BYTES=104857600
       - KAFKA_CFG_SOCKET_REQUEST_MAX_BYTES=104857600
+      - KAFKA_CFG_FETCH_MESSAGE_MAX_BYTES=104857600
+      - KAFKA_CFG_PRODUCER_MAX_REQUEST_SIZE=104857600
     volumes:
       - /kafka/data:/bitnami/kafka/data
 
