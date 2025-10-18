@@ -94,6 +94,8 @@ pub struct TextChunk {
     pub start_index: usize,
     pub end_index: usize,
     pub file_name: String,
+    #[serde(flatten)]
+    pub metadata: serde_json::Value,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1520,7 +1522,7 @@ Analyze the following question and determine if it should be allowed or blocked.
             .unwrap_or("unknown_file");
 
         // Create chunks
-        let chunks = Self::create_text_chunks(text, chunk_size, overlap, file_name);
+        let chunks = Self::create_text_chunks(text, chunk_size, overlap, Some(embedding_request.metadata.clone()));
         info!(
             "Created {} chunks from text, -- {}",
             chunks.len(),
@@ -1693,11 +1695,22 @@ Analyze the following question and determine if it should be allowed or blocked.
         text: &str,
         chunk_size: usize,
         overlap: usize,
-        file_name: &str,
+        meta_data: Option<serde_json::Value>,
     ) -> Vec<TextChunk> {
         let mut chunks = Vec::new();
         let text_chars: Vec<char> = text.chars().collect();
         let text_len = text_chars.len();
+
+        // Extract file_name from meta_data JSON and prepare metadata
+        let file_name = meta_data
+            .as_ref()
+            .and_then(|m| m.get("file_name"))
+            .and_then(|f| f.as_str())
+            .unwrap_or("unknown_file")
+            .to_string();
+
+        // Use the full metadata or create empty object if None
+        let metadata = meta_data.unwrap_or_else(|| serde_json::json!({}));
 
         if text_len <= chunk_size {
             // If text is smaller than chunk size, return as single chunk
@@ -1706,7 +1719,8 @@ Analyze the following question and determine if it should be allowed or blocked.
                 text: text.to_string(),
                 start_index: 0,
                 end_index: text_len,
-                file_name: file_name.to_string(),
+                file_name: file_name.clone(),
+                metadata: metadata.clone(),
             });
             return chunks;
         }
@@ -1725,7 +1739,8 @@ Analyze the following question and determine if it should be allowed or blocked.
                 text: chunk_text,
                 start_index: start,
                 end_index: end,
-                file_name: file_name.to_string(),
+                file_name: file_name.clone(),
+                metadata: metadata.clone(),
             });
 
             // Move start position for next chunk, considering overlap

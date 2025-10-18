@@ -52,7 +52,6 @@ services:
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
       - SERVER_HOST=0.0.0.0
-      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=82e4af35b5a07dda5b50b5a125d54bcb
     depends_on:
       - elasticsearch
 
