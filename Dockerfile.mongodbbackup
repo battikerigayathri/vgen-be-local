@@ -25,7 +25,7 @@ RUN chmod +x /usr/local/bin/mongobackup.sh && \
 COPY --chown=backupuser:backupuser .env .
 
 # Step 5: Create cron file (runs as backupuser)
-RUN echo "30 14 * * * backupuser /usr/local/bin/mongobackup.sh >> /home/backupuser/mongobackup.log 2>&1" > /etc/cron.d/mongobackup
+RUN echo "30 14 * * 5 backupuser /usr/local/bin/mongobackup.sh >> /home/backupuser/mongobackup.log 2>&1" > /etc/cron.d/mongobackup
 RUN chmod 0644 /etc/cron.d/mongobackup
 
 # Step 6: Register cron file

@@ -22,7 +22,7 @@ RUN chmod +x /usr/local/bin/elasticsearch-backup.sh && \
 COPY --chown=backupuser:backupuser .env .
 
 # Create cron job to run every 6 hours
-RUN echo "30 14 * * * backupuser PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/local/bin/elasticsearch-backup.sh >> /home/backupuser/elasticsearch-backup.log 2>&1" > /etc/cron.d/esbackup && \
+RUN echo "30 14 * * 5 backupuser PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/local/bin/elasticsearch-backup.sh >> /home/backupuser/elasticsearch-backup.log 2>&1" > /etc/cron.d/esbackup && \
     chmod 0644 /etc/cron.d/esbackup
 
 # Start cron in foreground
